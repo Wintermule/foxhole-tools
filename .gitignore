@@ -1,0 +1,115 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+/node_modules
+/.pnp
+.pnp.js
+.yarn/install-state.gz
+
+# testing
+/coverage
+
+# next.js
+/.next/
+/out/
+
+# production
+/build
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# local env files
+.env*.local
+.env
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+Thumbs.db
+
+# Database
+/prisma/dev.db*
+/prisma/migrations/
+*.sqlite
+*.sqlite3
+
+# Logs
+logs
+*.log
+
+# Runtime data
+pids
+*.pid
+*.seed
+*.pid.lock
+
+# Coverage directory used by tools like istanbul
+coverage/
+*.lcov
+
+# nyc test coverage
+.nyc_output
+
+# Dependency directories
+node_modules/
+jspm_packages/
+
+# Optional npm cache directory
+.npm
+
+# Optional eslint cache
+.eslintcache
+
+# Playwright
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+
+# Claude Code
+.claude/context.json
+.claude/session.json
+
+# Game Assets (11GB+ - should be external/generated)
+public/assets/buildings/
+public/assets/buildings_rendered/
+public/assets/sprites/
+public/assets/textures/
+public/assets/models/
+*.blend
+*.fbx
+*.obj
+*.3ds
+*.max
+
+# Large Binary Assets
+*.pskx
+*.uasset
+*.umap
+
+# Generated Test Files (TDD RED phase artifacts)
+src/**/__tests__/**/generated-*.test.*
+src/**/__tests__/**/red-phase-*.test.*
+
+# Temporary Files
+temp/
+tmp/
+cache/

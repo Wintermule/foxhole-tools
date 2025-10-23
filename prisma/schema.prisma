@@ -1,0 +1,380 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Enums
+enum Faction {
+  COLONIAL
+  WARDEN
+}
+
+enum RoleType {
+  TANKING
+  INFANTRY
+  INFANTRY_MEDIC
+  ARTILLERY
+  LOGISTICS
+}
+
+enum ExperienceLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+  EXPERT
+}
+
+enum RoleCategory {
+  COMBAT
+  SUPPORT
+  LOGISTICS
+  VEHICLE
+}
+
+enum RoleVisibility {
+  PRIVATE
+  REGIMENT
+  PUBLIC
+}
+
+enum OperationStatus {
+  DRAFT
+  OPEN
+  CLOSED
+  COMPLETED
+  DELETED
+}
+
+enum AssignmentStatus {
+  PENDING
+  ASSIGNED
+  CONFIRMED
+  DECLINED
+}
+
+enum CompletionStatus {
+  SUCCESSFUL
+  PARTIAL
+  CANCELLED
+}
+
+// Core Models
+
+model Tenant {
+  id              String   @id @default(uuid())
+  name            String
+  discordGuildId  String   @unique @map("discord_guild_id")
+  faction         Faction
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  users           User[]
+  operations      Operation[]
+  regiments       Regiment[]
+  customRoles     CustomRole[]
+
+  @@index([discordGuildId])
+  @@index([faction])
+  @@map("tenants")
+}
+
+model User {
+  id              String   @id @default(uuid())
+  discordId       String   @unique @map("discord_id")
+  ingameName      String   @map("ingame_name")
+  rank            String
+  regimentTag     String   @map("regiment_tag")
+  regimentId      String   @map("regiment_id")
+  tenantId        String   @map("tenant_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  lastSeen        DateTime @default(now()) @map("last_seen")
+
+  // Relations
+  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  regiment        Regiment @relation(fields: [regimentId], references: [id])
+  operationsCreated Operation[]
+  signups         OperationSignup[]
+  roleExperiences UserRoleExperience[]
+  analytics       UserAnalytics?
+  customRoles     CustomRole[]
+
+  // NextAuth.js relations
+  accounts        Account[]
+  sessions        Session[]
+
+  @@index([discordId])
+  @@index([regimentId])
+  @@index([tenantId])
+  @@map("users")
+}
+
+model CustomRole {
+  id              String         @id @default(uuid())
+  name            String
+  description     String
+  category        RoleCategory
+  icon            String?
+
+  visibility      RoleVisibility @default(PRIVATE)
+  isSystemDefault Boolean        @default(false) @map("is_system_default")
+
+  tenantId        String         @map("tenant_id")
+  createdBy       String         @map("created_by")
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+
+  tenant          Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  creator         User           @relation(fields: [createdBy], references: [id])
+
+  @@index([tenantId, visibility])
+  @@index([createdBy])
+  @@map("custom_roles")
+}
+
+model Regiment {
+  id              String  @id @default(uuid())
+  name            String
+  tag             String  @unique
+  discordGuildId  String  @map("discord_guild_id")
+  faction         Faction
+  memberCount     Int     @default(0) @map("member_count")
+  verified        Boolean @default(false)
+  tenantId        String  @map("tenant_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  tenant          Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  members         User[]
+
+  @@index([tenantId])
+  @@map("regiments")
+}
+
+model Operation {
+  id              String          @id @default(uuid())
+  name            String
+  description     String
+  scheduledAt     DateTime        @map("scheduled_at")
+  durationHours   Int             @map("duration_hours")
+  maxParticipants Int             @map("max_participants")
+  status          OperationStatus @default(DRAFT)
+  createdBy       String          @map("created_by")
+  tenantId        String          @map("tenant_id")
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+
+  // Relations
+  tenant          Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  creator         User            @relation(fields: [createdBy], references: [id])
+  roles           OperationRole[]
+  signups         OperationSignup[]
+  analytics       OperationAnalytics?
+
+  @@index([scheduledAt])
+  @@index([status])
+  @@index([createdBy])
+  @@index([tenantId])
+  @@map("operations")
+}
+
+model OperationRole {
+  id                  String          @id @default(uuid())
+  operationId         String          @map("operation_id")
+  roleType            RoleType        @map("role_type")
+  minRequired         Int             @map("min_required")
+  maxCapacity         Int             @map("max_capacity")
+  experienceRequired  ExperienceLevel @map("experience_required")
+
+  // Relations
+  operation           Operation       @relation(fields: [operationId], references: [id], onDelete: Cascade)
+
+  @@map("operation_roles")
+}
+
+model OperationSignup {
+  id                String           @id @default(uuid())
+  operationId       String           @map("operation_id")
+  userId            String           @map("user_id")
+  primaryRole       RoleType         @map("primary_role")
+  secondaryRole     RoleType         @map("secondary_role")
+  experienceLevel   ExperienceLevel  @map("experience_level")
+  assignedRole      RoleType?        @map("assigned_role")
+  assignmentStatus  AssignmentStatus @default(PENDING) @map("assignment_status")
+  signupAt          DateTime         @default(now()) @map("signup_at")
+  assignedAt        DateTime?        @map("assigned_at")
+
+  // Relations
+  operation         Operation        @relation(fields: [operationId], references: [id], onDelete: Cascade)
+  user              User             @relation(fields: [userId], references: [id])
+
+  @@unique([operationId, userId], name: "unique_operation_signup")
+  @@index([assignmentStatus])
+  @@index([signupAt])
+  @@map("operation_signups")
+}
+
+model UserRoleExperience {
+  id                  String          @id @default(uuid())
+  userId              String          @map("user_id")
+  roleType            RoleType        @map("role_type")
+  experienceLevel     ExperienceLevel @map("experience_level")
+  operationsCompleted Int             @default(0) @map("operations_completed")
+  rating              Float           @default(0.0) // 0.0 to 5.0 rating
+  lastOperation       DateTime?       @map("last_operation")
+
+  // Relations
+  user                User            @relation(fields: [userId], references: [id])
+
+  @@unique([userId, roleType], name: "unique_user_role")
+  @@map("user_role_experiences")
+}
+
+// Analytics Models
+
+model OperationAnalytics {
+  id                    String           @id @default(uuid())
+  operationId           String           @unique @map("operation_id")
+  totalSignups          Int              @map("total_signups")
+  assignmentEfficiency  Float            @map("assignment_efficiency") // Percentage
+  roleFillRate          Json             @map("role_fill_rate") // JSON object with role -> percentage
+  regimentParticipation Json             @map("regiment_participation") // JSON object with regiment -> count
+  completionStatus      CompletionStatus @map("completion_status")
+  createdAt             DateTime         @default(now()) @map("created_at")
+
+  // Relations
+  operation             Operation        @relation(fields: [operationId], references: [id], onDelete: Cascade)
+
+  @@map("operation_analytics")
+}
+
+model UserAnalytics {
+  id                    String    @id @default(uuid())
+  userId                String    @unique @map("user_id")
+  operationsSignedUp    Int       @default(0) @map("operations_signed_up")
+  operationsAssigned    Int       @default(0) @map("operations_assigned")
+  operationsCompleted   Int       @default(0) @map("operations_completed")
+  preferredRoles        Json      @map("preferred_roles") // Array of RoleType
+  availabilityPattern   Json      @map("availability_pattern") // JSON object with availability data
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  user                  User      @relation(fields: [userId], references: [id])
+
+  @@map("user_analytics")
+}
+
+// Session and Auth Models (for NextAuth.js compatibility)
+
+model Account {
+  id                String  @id @default(uuid())
+  userId            String  @map("user_id")
+  type              String
+  provider          String
+  providerAccountId String  @map("provider_account_id")
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(uuid())
+  sessionToken String   @unique @map("session_token")
+  userId       String   @map("user_id")
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+// Tactical Drawing Models
+
+model DrawingEvent {
+  id              String   @id @default(cuid())
+  drawingId       String   @map("drawing_id")
+  operationId     String   @map("operation_id")
+  eventType       String   @map("event_type")
+
+  geometryType    String   @map("geometry_type")
+  coordinates     Json
+  anchorRegionId  String   @map("anchor_region_id")
+  touchedRegions  String[] @map("touched_regions")
+
+  properties      Json
+
+  userId          String   @map("user_id")
+  userRole        String   @map("user_role")
+  timestamp       DateTime @default(now())
+  version         Int
+
+  @@index([drawingId, version])
+  @@index([operationId, timestamp])
+  @@map("drawing_events")
+}
+
+model TacticalDrawing {
+  id              String    @id @default(cuid())
+  operationId     String    @map("operation_id")
+  anchorRegionId  String    @map("anchor_region_id")
+  touchedRegions  String[]  @map("touched_regions")
+
+  geometryType    String    @map("geometry_type")
+  coordinates     Json
+  properties      Json
+
+  createdBy       String    @map("created_by")
+  createdByRole   String    @map("created_by_role")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  currentVersion  Int       @map("current_version")
+  deletedAt       DateTime? @map("deleted_at")
+
+  @@index([operationId, anchorRegionId])
+  @@index([operationId, deletedAt])
+  @@map("tactical_drawings")
+}
+
+model ArtilleryPreset {
+  id              String   @id @default(cuid())
+  name            String
+  minRange        Int      @map("min_range")
+  maxRange        Int      @map("max_range")
+  affectedByWind  Boolean  @default(true) @map("affected_by_wind")
+  notes           String?
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@map("artillery_presets")
+}
+
+// Additional indexes are defined within each model above
+// Prisma automatically creates indexes for foreign keys and unique constraints
